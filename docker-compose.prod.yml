@@ -129,10 +129,16 @@ services:
     # Tag PINADA: `devlikeapro/waha` sem tag é `:latest`, e o `dc pull` do
     # update.sh entregava ao cliente qualquer versão que o upstream tivesse
     # publicado — inclusive uma nunca testada por nós, no meio de uma
-    # atualização. `latest-2026.7.2` é o mesmo digest de `latest` hoje
-    # (65e593e30bb7…), então o pin não muda um bit; muda quem escolhe quando
-    # o WhatsApp do cliente troca de motor. Bumpar faz parte do release.
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
+    # atualização. O pin decide quem escolhe quando o WhatsApp do cliente
+    # troca de motor. Bumpar faz parte do release.
+    #
+    # O pin TAMBÉM envelhece: o NOWEB se apresenta ao WhatsApp com uma versão
+    # do WhatsApp Web gravada na imagem, e o WhatsApp recusa o registro de
+    # aparelho novo quando ela fica velha. Medido em 2026-12-02: a 2026.7.2
+    # fica em STARTING para sempre (`Connection Failure` logo depois de
+    # "attempting registration", QR 422); a 2026.11.1 chega a SCAN_QR_CODE em
+    # 4 s. Sintoma na tela: "Preparando o código…" que nunca vira QR.
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}
     restart: unless-stopped
     environment:
       # Prefixo sha512: faz o WAHA HASHEAR o X-Api-Key recebido e comparar com este
