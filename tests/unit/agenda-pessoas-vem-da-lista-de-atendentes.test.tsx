@@ -27,8 +27,8 @@ describe("usePessoasDaAgenda", () => {
   it("lê /api/v1/team/assignable e devolve cada pessoa com nome e trilha distinta", async () => {
     get.mockResolvedValue({
       data: [
-        { user_id: "u-1", full_name: "Ana", role: "agent", pode_receber: true },
-        { user_id: "u-2", full_name: null, role: "manager", pode_receber: true },
+        { user_id: "u-1", full_name: "Ana", role: "agent" },
+        { user_id: "u-2", full_name: null, role: "manager" },
       ],
     });
     const { result } = renderHook(() => usePessoasDaAgenda(), { wrapper: embrulho });

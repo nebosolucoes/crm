@@ -8,6 +8,10 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * (migration 0031) — UPDATE de assigned_to_user_id + INSERT do evento
  * `reason='transfer'` em `conversation_assignment_events` na MESMA transação,
  * com `unread_count_for_assignee` re-zerado pro novo dono.
+ *
+ * Para uma PESSOA de outro setor, a conversa muda para o setor dela (0293): se
+ * ela já atende no setor da conversa, nada muda; senão vale o setor ativo em
+ * que ela entrou primeiro; pessoa sem setor mantém o setor da conversa.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -20,7 +24,6 @@ import { requireRole } from "@/lib/auth/require-role";
 import { transferConversationSchema, validateRequest } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { recusaForaDosMeusSetores } from "@/lib/setores/transferencia";
 import type { Conversation } from "@/lib/types/messaging";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -92,17 +95,10 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     }
   }
 
-  // O agent só transfere para pessoas dos SEUS setores (spec 20 §3.4). Sem setor
-  // nenhum na organização, ou sem setor para o agent, vale o comportamento antigo.
-  if (authz.org.role === "agent" && isServiceRoleConfigured()) {
-    const recusa = await recusaForaDosMeusSetores(createAdminClient(), orgId, user.id, toUserId);
-    if (recusa) {
-      return fail("unprocessable_entity", t("Você só pode transferir para pessoas dos seus setores."), 422, {
-        requestId, details: { to_user_id: toUserId },
-      });
-    }
-  }
-
+  // Qualquer atendente transfere para qualquer pessoa da organização (decisão do
+  // dono, 02/12/2026 — antes o `agent` só alcançava quem dividia um setor com
+  // ele). Para a conversa não ficar presa ao setor de origem, a RPC a leva para
+  // o setor de quem recebe (migration 0293).
   const { data, error } = await supabase.rpc("fn_conversation_assign", {
     p_organization_id: orgId,
     p_conversation_id: id,

@@ -8,9 +8,9 @@ import { NextRequest } from "next/server";
  *     `fn_conversation_transfer_sector` com o ATOR da sessão, pelo admin client
  *     (a RPC é só service_role); audita `conversation.sector_transferred` e
  *     registra a troca de comando com o nome do setor;
- *   - `to_user_id` continua como era, com uma cerca a mais: agent com setor só
- *     transfere para quem divide um setor com ele. Agent sem setor não é
- *     restringido (comportamento de antes).
+ *   - `to_user_id` vai direto à RPC de atribuição para qualquer papel: desde
+ *     02/12/2026 o agent transfere para colega de outro setor, e é a RPC que
+ *     leva a conversa para o setor de quem recebe (migration 0293).
  *
  * Os dois campos juntos, ou nenhum, são 422 do schema.
  */
@@ -128,24 +128,12 @@ describe("para uma pessoa", () => {
     expect(h.rpcAdmin).not.toHaveBeenCalled();
   });
 
-  it("agent com setor só transfere para quem divide um setor com ele", async () => {
+  it("agent transfere para colega de OUTRO setor — a rota não recusa mais", async () => {
     papel = "agent";
     membros = [{ sector_id: FIN, user_id: ANA }, { sector_id: COM, user_id: BRUNO }];
     const res = await post({ to_user_id: BRUNO });
-    expect(res.status).toBe(422);
-    expect(h.rpcSessao).not.toHaveBeenCalledWith("fn_conversation_assign", expect.anything());
-
-    membros = [{ sector_id: FIN, user_id: ANA }, { sector_id: FIN, user_id: BRUNO }];
-    expect((await post({ to_user_id: BRUNO })).status).toBe(200);
-  });
-
-  it("agent sem setor nenhum não é restringido; manager nunca é", async () => {
-    papel = "agent";
-    membros = [{ sector_id: COM, user_id: BRUNO }];
-    expect((await post({ to_user_id: BRUNO })).status).toBe(200);
-    papel = "manager";
-    membros = [{ sector_id: FIN, user_id: ANA }, { sector_id: COM, user_id: BRUNO }];
-    expect((await post({ to_user_id: BRUNO })).status).toBe(200);
+    expect(res.status).toBe(200);
+    expect(h.rpcSessao).toHaveBeenCalledWith("fn_conversation_assign", expect.objectContaining({ p_to_user_id: BRUNO, p_reason: "transfer" }));
   });
 });
 

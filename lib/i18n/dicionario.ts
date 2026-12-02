@@ -4695,13 +4695,6 @@ export const DICIONARIO: Traducoes = {
   "Nenhum outro atendente disponível nesta organização.": {
     es: "No hay ningún otro agente disponible en esta organización.",
   },
-  "fora dos seus setores": { es: "fuera de sus sectores" },
-  "Você só transfere para pessoas dos seus setores.": {
-    es: "Solo puede transferir a personas de sus sectores.",
-  },
-  "Você só transfere para pessoas dos seus setores. Para outra área, use “Para um setor”.": {
-    es: "Solo puede transferir a personas de sus sectores. Para otra área, use “A un sector”.",
-  },
   "Motivo (opcional)": { es: "Motivo (opcional)" },
   "Ex.: cliente pediu falar com o financeiro": { es: "Ej.: el cliente pidió hablar con finanzas" },
   "Transferindo…": { es: "Transfiriendo…" },
@@ -9538,7 +9531,6 @@ export const DICIONARIO: Traducoes = {
   "Há conversas abertas neste setor. Transfira-as ou desative o setor em vez de excluir.": { es: "Hay conversaciones abiertas en este sector. Transfiérelas o desactiva el sector en lugar de eliminarlo." },
   "Só atendentes ativos desta organização podem entrar num setor.": { es: "Solo agentes activos de esta organización pueden entrar en un sector." },
   "Informe a pessoa ou o setor de destino.": { es: "Indica la persona o el sector de destino." },
-  "Você só pode transferir para pessoas dos seus setores.": { es: "Solo puedes transferir a personas de tus sectores." },
   "Você não tem acesso a esta conversa.": { es: "No tienes acceso a esta conversación." },
   "Esta conversa já foi encerrada.": { es: "Esta conversación ya fue cerrada." },
   "Transferiu a conversa para um setor": { es: "Transfirió la conversación a un sector" },
@@ -9588,7 +9580,7 @@ export const DICIONARIO: Traducoes = {
   "Setor de destino": { es: "Sector de destino" },
   "Escolha o setor": { es: "Elige el sector" },
   "A conversa vai para a fila do setor e o rodízio escolhe quem atende. Você continua vendo e respondendo até alguém do setor responder ao cliente.": { es: "La conversación va a la cola del sector y el reparto elige quién atiende. Sigues viendo y respondiendo hasta que alguien del sector responda al cliente." },
-  "A transferência é imediata: o atendente escolhido vira o responsável agora e a mudança fica registrada no histórico. Você continua vendo a conversa até ele responder ao cliente.": { es: "La transferencia es inmediata: el agente elegido pasa a ser el responsable ahora y el cambio queda registrado en el historial. Sigues viendo la conversación hasta que él responda al cliente." },
+  "A transferência é imediata: o atendente escolhido vira o responsável agora e a mudança fica registrada no histórico. Se ele for de outro setor, a conversa vai para o setor dele. Você continua vendo a conversa até ele responder ao cliente.": { es: "La transferencia es inmediata: el agente elegido pasa a ser el responsable ahora y el cambio queda registrado en el historial. Si es de otro sector, la conversación pasa a su sector. Sigues viendo la conversación hasta que él responda al cliente." },
   // ── Setores: painel (spec 20, fase 5) ──
   "Pendente, com dono e respondido em cada setor; transferências e handoffs por setor.": { es: "Pendiente, con responsable y respondido en cada sector; transferencias y handoffs por sector." },
   "Setores: pendente e respondido": { es: "Sectores: pendiente y respondido" },

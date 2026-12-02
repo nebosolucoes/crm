@@ -32,6 +32,10 @@ import {
  *      mandar a PRIMEIRA mensagem; mensagem de quem passa o bastão não encerra;
  *      transferir para setor zera o dono, guarda o bastão, grava o evento,
  *      reabre o roteamento e é idempotente.
+ *   5. Transferir para uma PESSOA de outro setor (0293): a conversa vai para o
+ *      setor de quem recebe; fica onde está se ela já atende ali ou não tem
+ *      setor; em mais de um setor vale o primeiro em que entrou; só `transfer`
+ *      move — claim não.
  *
  * Cada negativa tem o controle positivo ao lado: uma função que lançasse sempre
  * (ou não existisse) deixaria a suíte verde pelo motivo errado.
@@ -353,5 +357,93 @@ describe("passagem de bastão", () => {
     expect(falhaComoServico(`select public.fn_conversation_transfer_sector('${GOV_ORG}', '${CONV_FIN_FORBIDDEN}', '${COM}', '${AGENT_B2}');`)).toContain("sector_transfer_forbidden");
     expect(falhaComo(GOV_MANAGER, `select public.fn_conversation_transfer_sector('${GOV_ORG}', '${CONV_FIN_FORBIDDEN}', '${COM}', '${GOV_MANAGER}');`)).toContain("permission denied");
     expect(conversa(CONV_FIN_FORBIDDEN)).toMatchObject({ sector_id: FIN, assigned_to_user_id: null });
+  });
+});
+
+describe("0293 — transferir para uma pessoa leva a conversa para o setor dela", () => {
+  /** FIN, dona: GOV_AGENT_A. */
+  const CONV_T1 = "eeeeeeee-5555-4000-8000-000000000008";
+  /** FIN, dona: GOV_AGENT_A. */
+  const CONV_T2 = "eeeeeeee-5555-4000-8000-000000000009";
+  const ve = (user: string, conv: string) => countAs(user, `select count(*) from public.conversations where id = '${conv}';`);
+  const transferir = (ator: string, conv: string, para: string) =>
+    asUser(ator, `select public.fn_conversation_assign('${GOV_ORG}', '${conv}', '${para}', 'transfer');`);
+  const ultimoEvento = (conv: string) =>
+    lastLine(sql(`
+      select reason || '|' || coalesce(from_sector_id::text, '') || '|' || coalesce(to_sector_id::text, '')
+        from public.conversation_assignment_events
+       where conversation_id = '${conv}' order by created_at desc limit 1;`));
+
+  beforeAll(() => {
+    sql(`
+      insert into public.contacts (id, organization_id, display_name) values
+        ('${CONTATO(8)}', '${GOV_ORG}', 'Setores Contato 8'),
+        ('${CONTATO(9)}', '${GOV_ORG}', 'Setores Contato 9')
+        on conflict do nothing;
+      insert into public.conversations (id, organization_id, contact_id, channel_session_id, status, sector_id, assigned_to_user_id, assigned_at) values
+        ('${CONV_T1}', '${GOV_ORG}', '${CONTATO(8)}', '${GOV_SESSION}', 'claimed', '${FIN}', '${GOV_AGENT_A}', now()),
+        ('${CONV_T2}', '${GOV_ORG}', '${CONTATO(9)}', '${GOV_SESSION}', 'claimed', '${FIN}', '${GOV_AGENT_A}', now())
+        on conflict (id) do update set sector_id = excluded.sector_id, assigned_to_user_id = excluded.assigned_to_user_id,
+          status = excluded.status, handover_from_user_id = null;
+    `);
+  });
+
+  it("atendente do FIN transfere para a do COM: a conversa vira do COM e o evento registra a troca", () => {
+    // Controle: antes, B (do COM) não enxerga a conversa do FIN.
+    expect(ve(GOV_AGENT_B, CONV_T1)).toBe(0);
+    transferir(GOV_AGENT_A, CONV_T1, GOV_AGENT_B);
+    expect(conversa(CONV_T1)).toMatchObject({ sector_id: COM, assigned_to_user_id: GOV_AGENT_B, handover_from_user_id: GOV_AGENT_A });
+    expect(ultimoEvento(CONV_T1)).toBe(`transfer|${FIN}|${COM}`);
+    expect(ve(GOV_AGENT_B, CONV_T1)).toBe(1);
+
+    // O motivo da mudança: devolvida para a fila, ela cai na fila que B vê —
+    // com o setor de origem mantido, B perderia a conversa ao soltá-la.
+    asUser(GOV_AGENT_B, `select public.fn_conversation_assign('${GOV_ORG}', '${CONV_T1}', null, 'release');`);
+    expect(conversa(CONV_T1)).toMatchObject({ sector_id: COM, assigned_to_user_id: null });
+    expect(ve(GOV_AGENT_B, CONV_T1)).toBe(1);
+    expect(ve(GOV_AGENT_A, CONV_T1)).toBe(0);
+  });
+
+  it("só `transfer` move o setor: claim de alguém de outro setor deixa a conversa onde está", () => {
+    // AGENT_C é do SUP (scope=all): vê a conversa do COM e pode assumi-la.
+    asUser(AGENT_C, `select public.fn_conversation_assign('${GOV_ORG}', '${CONV_T1}', '${AGENT_C}', 'claim');`);
+    expect(conversa(CONV_T1)).toMatchObject({ sector_id: COM, assigned_to_user_id: AGENT_C });
+    expect(ultimoEvento(CONV_T1)).toBe("claim||");
+  });
+
+  it("quem recebe já atende no setor da conversa, ou não tem setor: o setor não muda", () => {
+    transferir(GOV_AGENT_A, CONV_T2, AGENT_SEM_SETOR);
+    expect(conversa(CONV_T2)).toMatchObject({ sector_id: FIN, assigned_to_user_id: AGENT_SEM_SETOR });
+    expect(ultimoEvento(CONV_T2)).toBe("transfer||");
+
+    transferir(GOV_MANAGER, CONV_T2, GOV_AGENT_A);
+    expect(conversa(CONV_T2)).toMatchObject({ sector_id: FIN, assigned_to_user_id: GOV_AGENT_A });
+    expect(ultimoEvento(CONV_T2)).toBe("transfer||");
+  });
+
+  it("quem recebe atende em mais de um setor: vale o primeiro em que entrou; setor inativo não conta", () => {
+    // AGENT_C: SUP (antigo) e COM (novo). Nenhum dos dois é o FIN da conversa.
+    sql(`
+      update public.sector_members set created_at = now() - interval '2 days' where sector_id = '${SUP}' and user_id = '${AGENT_C}';
+      insert into public.sector_members (organization_id, sector_id, user_id, created_at)
+        values ('${GOV_ORG}', '${COM}', '${AGENT_C}', now() - interval '1 day') on conflict do nothing;
+    `);
+    try {
+      transferir(GOV_AGENT_A, CONV_T2, AGENT_C);
+      expect(conversa(CONV_T2)).toMatchObject({ sector_id: SUP, assigned_to_user_id: AGENT_C });
+      expect(ultimoEvento(CONV_T2)).toBe(`transfer|${FIN}|${SUP}`);
+
+      // Volta para o FIN e repete com o SUP inativo: sobra o COM.
+      sql(`update public.conversations set sector_id = '${FIN}', assigned_to_user_id = '${GOV_AGENT_A}' where id = '${CONV_T2}';
+           update public.sectors set is_active = false where id = '${SUP}';`);
+      try {
+        transferir(GOV_AGENT_A, CONV_T2, AGENT_C);
+        expect(conversa(CONV_T2).sector_id).toBe(COM);
+      } finally {
+        sql(`update public.sectors set is_active = true where id = '${SUP}';`);
+      }
+    } finally {
+      sql(`delete from public.sector_members where sector_id = '${COM}' and user_id = '${AGENT_C}';`);
+    }
   });
 });

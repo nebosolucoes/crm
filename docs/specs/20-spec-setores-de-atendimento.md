@@ -43,7 +43,7 @@ o que está pendente; e o número de setores é limite de plano.
 | Setor que vê tudo | `sectors.scope in ('own','all')` | Atende "um setor que consegue ver tudo" sem inventar papel novo. Supervisão = setor com `scope='all'`. |
 | Papéis | `manager` e `admin` **seguem vendo tudo**; `viewer` também (é leitura org-wide hoje) | Não muda a matriz da spec 13 §4. O setor só **restringe o `agent`**. |
 | Conversa atribuída a mim | **sempre visível**, mesmo fora dos meus setores | Transferência direta a uma pessoa não pode sumir da tela dela. |
-| Transferência | **para pessoa** (existe) **e para setor** (nova), no mesmo diálogo | Pedido do dono. Pessoa: imediata, mantém o setor. Setor: sem dono, roteamento reaberto no setor novo. |
+| Transferência | **para pessoa** (existe) **e para setor** (nova), no mesmo diálogo | Pedido do dono. Pessoa: imediata; a conversa vai para o setor de quem recebe (§3.4, desde a 0293). Setor: sem dono, roteamento reaberto no setor novo. |
 | Passagem de bastão | quem transferiu **continua vendo e respondendo** até o novo dono mandar a **primeira mensagem** ao cliente (§2.4) | Pedido do dono. Hoje a transferência é seca e o cliente pode ficar no vácuo entre um atendente e outro. |
 | Política por número | **soma** com o setor (interseção) | Quem recebe = elegível do setor ∩ responsável do número (se houver política). Nenhuma das duas cercas afrouxa a outra. |
 | Leads (kanban) | **fora da v1** | `crm_leads` não ganha setor agora. A RLS 0036 do kanban fica como está. Registrado como pendência em §9. |
@@ -285,12 +285,25 @@ Opção escolhida: **estender** `POST /api/v1/conversations/[id]/transfer` com
 `to_sector_id` (mutuamente exclusivo com `to_user_id`, Zod `refine`). Uma rota, um diálogo na
 tela, uma auditoria (`conversation.sector_transferred`). Corpo de `to_sector_id` chama a RPC do
 §2.2 com o **admin client** e `p_actor` = usuário da sessão validada (a RPC é só `service_role` e
-revalida papel e visibilidade no banco); corpo de `to_user_id` segue como está. Quando
-`to_user_id` aponta para alguém fora do setor atual, a conversa **mantém** o setor e a pessoa a
-vê por estar atribuída (regra 3 do §2.1). Nas duas formas começa a passagem de bastão (§2.4).
+revalida papel e visibilidade no banco); corpo de `to_user_id` segue pela `fn_conversation_assign`.
+Nas duas formas começa a passagem de bastão (§2.4).
 
-Quem pode escolher quem: `manager` e `admin` transferem para qualquer pessoa ou setor; o `agent`
-transfere para qualquer setor e para pessoas dos setores dele.
+**Para uma pessoa de outro setor, a conversa vai para o setor dela** (decisão do dono em
+02/12/2026, migration 0293 — até então a conversa **mantinha** o setor de origem, e quem recebia
+a perdia de vista ao devolvê-la para a fila). A regra mora na `fn_conversation_assign` e só vale
+para `reason = 'transfer'`:
+
+1. quem recebe já atende no setor da conversa → o setor não muda;
+2. senão, quem recebe atende em algum setor ativo → a conversa vai para ele; em mais de um, o
+   setor em que a pessoa entrou primeiro (`sector_members.created_at`);
+3. quem recebe não atende em setor nenhum → o setor não muda.
+
+O evento em `conversation_assignment_events` grava `from_sector_id`/`to_sector_id` quando o
+setor mudou.
+
+Quem pode escolher quem: **qualquer papel `agent`+ transfere para qualquer pessoa ou setor.**
+Até 02/12/2026 o `agent` só alcançava pessoas dos setores dele (a lista marcava
+`pode_receber` e a rota recusava com 422); o dono tirou a restrição no mesmo pedido.
 
 ## 4. Telas
 

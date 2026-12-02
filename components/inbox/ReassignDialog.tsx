@@ -55,7 +55,6 @@ export function ReassignDialog({ conversationId, open, onOpenChange }: Props) {
   const temSetores = (setores.data?.length ?? 0) > 0;
 
   const options = (members.data ?? []).filter((m) => m.user_id !== user.id);
-  const foraDosSetores = options.filter((m) => m.pode_receber === false).length;
 
   function close(v: boolean) {
     if (!v) {
@@ -77,7 +76,7 @@ export function ReassignDialog({ conversationId, open, onOpenChange }: Props) {
             {t(
               destino === "setor"
                 ? "A conversa vai para a fila do setor e o rodízio escolhe quem atende. Você continua vendo e respondendo até alguém do setor responder ao cliente."
-                : "A transferência é imediata: o atendente escolhido vira o responsável agora e a mudança fica registrada no histórico. Você continua vendo a conversa até ele responder ao cliente.",
+                : "A transferência é imediata: o atendente escolhido vira o responsável agora e a mudança fica registrada no histórico. Se ele for de outro setor, a conversa vai para o setor dele. Você continua vendo a conversa até ele responder ao cliente.",
             )}
           </DialogDescription>
         </DialogHeader>
@@ -116,27 +115,15 @@ export function ReassignDialog({ conversationId, open, onOpenChange }: Props) {
               </SelectTrigger>
               <SelectContent>
                 {options.map((m) => (
-                  // Fora dos setores de quem transfere: o servidor recusaria.
-                  // Aparece desabilitado, e não escondido, para a regra ser vista.
-                  <SelectItem key={m.user_id} value={m.user_id} disabled={m.pode_receber === false}>
+                  <SelectItem key={m.user_id} value={m.user_id}>
                     {m.full_name ?? `${t("Atendente")} ${m.user_id.slice(0, 8)}`}
                     <span className="ml-1 text-muted-foreground">
                       · {t(ROLE_LABEL[m.role] ?? m.role)}
                     </span>
-                    {m.pode_receber === false ? (
-                      <span className="ml-1 text-muted-foreground">· {t("fora dos seus setores")}</span>
-                    ) : null}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            {foraDosSetores > 0 && (
-              <p className="text-xs text-muted-foreground" data-testid="reassign-fora-dos-setores">
-                {temSetores
-                  ? t("Você só transfere para pessoas dos seus setores. Para outra área, use “Para um setor”.")
-                  : t("Você só transfere para pessoas dos seus setores.")}
-              </p>
-            )}
             {!members.isLoading && options.length === 0 && (
               <p className="text-xs text-muted-foreground">
                 {t("Nenhum outro atendente disponível nesta organização.")}
